@@ -1,7 +1,7 @@
 import serial
 from serial import Serial
 
-from threading import Timer
+from threading import Timer, RLock
 import time
 import logging
 import sys
@@ -40,6 +40,8 @@ class OpenBCICyton(object):
         self.timeout = timeout
         self.daisy = daisy
         self.max_packets_skipped = max_packets_skipped
+        self._guard = RLock()
+        self._timer = None
         self.streaming = False
         if port:
             self.port = port
@@ -75,9 +77,13 @@ class OpenBCICyton(object):
 
     def disconnect(self):
         """Disconnects the OpenBCI Serial."""
-        if self.ser.isOpen():
-            self._logger.info("Closing serial.")
-            self.ser.close()
+        with self._guard:
+            self.streaming = False
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            if self.ser.isOpen():
+                self.ser.close()
 
     def find_port(self):
         """Finds the port to which the Cyton Dongle is connected to."""
@@ -139,17 +145,16 @@ class OpenBCICyton(object):
 
     def check_connection(self, max_packets_skipped=1, interval=2):
         """Verifies if the connection is stable. If not, it attempts to reconnect to the board"""
-        if not self.streaming:
-            self._logger.warning("Not streaming!")
-            return
-
-        # check number of dropped packets and reconnect if problem is too large
-        elif self.packets_dropped > max_packets_skipped:
-            #if error attempt to reconnect
-            self.reconnect()
-
-        # Check connection every 'interval' seconds
-        Timer(interval, self.check_connection).start()
+        with self._guard:
+            if not self.streaming:
+                return
+            if self.packets_dropped > max_packets_skipped:
+                self.reconnect()
+            if self._timer is not None:
+                self._timer.cancel()
+            self._timer = Timer(interval, self.check_connection, args=(max_packets_skipped, interval))
+            self._timer.daemon = True
+            self._timer.start()
 
     def parse_board_data(self, maxbytes2skip=3000):
         """Parses the data from the Cyton board into an OpenBCISample object."""

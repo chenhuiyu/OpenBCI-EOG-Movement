@@ -25,6 +25,10 @@ The invention combines EOG signals from multiple directions to classify gaze and
 | Published | 2022-08-30 | [CN114970608A · original application PDF](docs/CN114970608A.pdf) · [Source](https://patentimages.storage.googleapis.com/7f/4e/72/a05e443c7759ec/CN114970608A.pdf) |
 | Granted | 2023-06-02 | [CN114970608B · grant PDF](https://patentimages.storage.googleapis.com/75/74/13/78f379a096ec06/CN114970608B.pdf) · [Claims and drawings](https://patents.google.com/patent/CN114970608B/zh) |
 
+### How stable is the result?
+
+Run `python stability.py` to repeat the motion classifier on the same four held-out files. Seeds 7, 42 and 123 scored **66, 68 and 66** correct out of 97 (mean 68.73%). [Fold reports](results/stability.json) measure variation from the classifier seed only.
+
 ## Try a held-out file
 
 Use Python 3.12 from the repository root. This path needs no hardware, GPU or TensorFlow. It trains on the other recordings and exports predictions for the named file.
@@ -72,6 +76,17 @@ python replay.py
 
 The bundled checkpoint accepts only 450 samples after the 10-sample offset. It covers **62 runs**, skipping 35 short runs. Its training data may overlap these recordings, so replay only checks that predictions can be produced. The [training script](07-buildModel.py) now requires separate validation and test files and writes a new checkpoint outside the bundled model.
 
+### Evaluate a newly trained CNN
+
+Run from the repository root after installing the replay requirements. This example uses the historical recordings. For new recordings made with the stateful recorder, use `--root recordings`, paths under that directory and `--filter stateful`.
+
+```bash
+python 07-buildModel.py --validation data/CHY_202112311554.csv --test data/CHY_202112311558.csv --filter legacy --output outputs/cnn
+python 09-ConfuseMatrix.py outputs/cnn/best.keras data/CHY_202112311558.csv
+```
+
+Keep `best.json` beside `best.keras`. The plotter verifies the saved checkpoint and held-out file hashes, then writes all five classes to `outputs/confusion.png`. The historical checkpoint lacks split provenance and is for replay only.
+
 ## Experimental live client
 
 The [recorder](05-TrainingDataSaver.py) and [visual cues](Simulation.py) require Windows, pygame and a configured board. New captures go into `recordings/` to keep the benchmark fixed. The recorder now retains IIR state between samples. Recalibrate on fresh data when changing filters.
@@ -81,7 +96,7 @@ python -m pip install pyserial
 python 10-OnlinePredict.py --port COM12
 ```
 
-The client prints one prediction every 50 samples after an initial 450 samples. It defaults to the original signal scale before standardization. Use `--filter stateful` with a matching model. Pointer control requires PyAutoGUI and an explicit `--move-pointer` flag. Only the buffer and offline paths have been tested here. The live client uses the legacy CNN, independently of the cue-level benchmark.
+The client prints one prediction every 50 samples after an initial 450 samples. It reads the filter from the training manifest and rejects a conflicting override. The bundled `best_model.h5` uses legacy preprocessing. For other external models without metadata, specify `--filter` explicitly. Pointer control requires PyAutoGUI and an explicit `--move-pointer` flag. Only the buffer and offline paths have been tested here. The live client uses the legacy CNN, independently of the cue-level benchmark.
 
 ## 中文说明
 

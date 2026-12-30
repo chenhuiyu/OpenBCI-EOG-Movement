@@ -1,6 +1,8 @@
 """Legacy 450-sample CNN. Train, validate and test on separate recording files."""
 
 import argparse
+import json
+from heldout import manifest, digest
 from pathlib import Path
 
 import numpy as np
@@ -30,12 +32,13 @@ def make_model(input_shape, n_classes):
     return keras.models.Model(inputs=input_layer, outputs=output_layer)
 
 
-def train(root, validation, test, output, epochs):
+def train(root, validation, test, output, epochs, mode):
     paths = sorted(root.glob("*.csv"))
     if validation == test or validation not in paths or test not in paths:
         raise ValueError(
             "Choose distinct validation and test files from the data directory"
         )
+    meta = manifest(paths, validation, test, mode)
     keras.utils.set_random_seed(42)
     parts = [recording_windows(p) for p in paths if p not in (validation, test)]
     x = np.concatenate([r[0] for r in parts])
@@ -68,6 +71,9 @@ def train(root, validation, test, output, epochs):
         callbacks=callbacks,
         verbose=2,
     )
+    meta["checkpoint"] = digest(output / "best.keras")
+    (output / "best.json").write_text(json.dumps(meta, indent=2))
+    model = keras.models.load_model(output / "best.keras")
     tx, ty, *_ = recording_windows(test)
     if not len(ty):
         raise ValueError("Empty test recording")
@@ -86,4 +92,7 @@ if __name__ == "__main__":
     cli.add_argument("--test", type=Path, required=True)
     cli.add_argument("--output", type=Path, default=Path("outputs/cnn"))
     cli.add_argument("--epochs", type=int, default=200)
+    cli.add_argument(
+        "--filter", dest="mode", choices=["legacy", "stateful"], required=True
+    )
     train(**vars(cli.parse_args()))

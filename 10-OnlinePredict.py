@@ -8,6 +8,7 @@ import numpy as np
 
 from getDataFromCSV import standardization
 from replay import DIRECTIONS
+from heldout import filter_mode
 
 
 class SlidingPredictor:
@@ -34,10 +35,11 @@ def main():
     cli.add_argument("--model", type=Path, default=Path("best_model.h5"))
     cli.add_argument("--move-pointer", action="store_true")
     cli.add_argument("--threshold", type=float, default=0.9)
-    cli.add_argument("--filter", choices=["legacy", "stateful"], default="legacy")
+    cli.add_argument("--filter", choices=["legacy", "stateful"])
     args = cli.parse_args()
     if not 0 <= args.threshold <= 1:
         cli.error("Threshold must be between 0 and 1")
+    args.filter = filter_mode(args.model, args.filter)
     from cyton import OpenBCICyton
     from filter.filterlib import FltRealTime
     from tensorflow import keras

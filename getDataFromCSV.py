@@ -48,17 +48,3 @@ def process_data(data_path="data"):
     return np.concatenate([r[0] for r in records]), np.concatenate(
         [r[1] for r in records]
     )
-
-
-def split_train_test():
-    data, label = process_data()
-    shuffled_indices = np.random.permutation(len(data))
-    test_set_size = int(len(data) * 0.2)
-    test_indices = shuffled_indices[:test_set_size]
-    train_indices = shuffled_indices[test_set_size:]
-    x_train = data[train_indices]
-    y_train = label[train_indices]
-    x_test = data[test_indices]
-    y_test = label[test_indices]
-
-    return x_train, y_train, x_test, y_test
