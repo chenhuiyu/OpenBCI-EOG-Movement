@@ -36,3 +36,30 @@ def test_invalid_direction(tmp_path):
     write(path, [5] * 500)
     with pytest.raises(ValueError):
         recording_windows(path)
+
+
+def test_stream_stride_and_buffer():
+    import runpy
+
+    cls = runpy.run_path("10-OnlinePredict.py")["SlidingPredictor"]
+    calls = []
+
+    def net(x, training):
+        calls.append(x.shape)
+        return np.array([[1, 0, 0, 0, 0]])
+
+    stream = cls(net)
+    predicted = [i for i in range(1, 551) if stream.update([i, -i]) is not None]
+    assert predicted == [450, 500, 550]
+    assert calls == [(1, 2, 450)] * 3
+
+
+def test_adaptive_window_never_sees_next_cue(tmp_path):
+    from benchmark import cues
+
+    path = tmp_path / "cues.csv"
+    write(path, [0] * 250 + [1] * 460 + [2] * 249)
+    x, y = cues(path, adaptive=True)
+    assert y.tolist() == [0, 1] and x.shape == (2, 2, 240)
+    np.testing.assert_allclose(x[0, 0], np.arange(10, 250))
+    assert x[1, 0].min() > 250

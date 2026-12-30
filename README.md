@@ -1,42 +1,75 @@
 # OpenBCI eye movement recognition
 
-**From two electrooculography channels to five gaze directions.** This project pairs an OpenBCI Cyton acquisition experiment with a small convolutional classifier. Replay the bundled recordings locally without a board, a GUI or mouse control.
+Decode five gaze directions from two electrooculography channels. This repository includes four recorded sessions, an offline benchmark and an experimental Cyton streaming client.
 
-[Replay](replay.py) · [Window extraction](getDataFromCSV.py) · [Training experiment](07-buildModel.py) · [中文说明](#离线回放)
+[中文说明](#中文说明) · [Protocol](#what-the-score-measures) · [Fold results](results/adaptive.json) · [Live client](10-OnlinePredict.py)
 
-![Two EOG channels, per-channel standardization, two convolutional layers and a five-direction classifier](docs/model.svg)
+![Holding out each recording in turn, adaptive motion features classify 68 of 97 cue runs correctly.](docs/benchmark.svg)
 
-## Try the recorded experiment
+**68 of 97 cue runs correct** using an Extra Trees classifier on motion features. The same classifier with a fixed 240-sample window gets 51 right. Every scored run belongs to a file excluded from fitting. These are exploratory, cue-aligned results across **four recordings**. They do not establish performance on a new person or a continuous stream.
 
-From the repository root in a fresh Python 3.12 environment, run
+## Try a held-out file
+
+Use Python 3.12 from the repository root. This path needs no hardware, GPU or TensorFlow. It trains on the other recordings and exports predictions for the named file.
+
+```bash
+python -m pip install -r requirements-benchmark.txt
+python decode.py data/CHY_202112311552.csv --output outputs/cues.csv
+```
+
+Each CSV row lists a cue number, target, prediction and five tree scores in forward, right, left, up and down order. Use a fresh output filename for a new run.
+
+## What the score measures
+
+1. Read the first two signal columns and the last cue column from each headerless file. Treat a run of identical cue IDs as one segment. Skip the first 10 samples. Retain segments with at least 240 samples left.
+2. Compare a fixed 240-sample slice with the first 240–450 available samples resampled to 240. Neither path crosses a cue boundary. **Cue boundaries are known at evaluation time.** The adaptive design uses the duration of each run, so timing can influence the result.
+3. Compare standardized waveforms with smoothed channel trajectories, slopes, excursions and extrema. Hold out one complete recording at a time. The nested variant chooses a classifier by macro-F1 on the remaining recording folds.
+4. Pool the four test confusion matrices. The adaptive window was explored after inspecting the fixed baseline. Independent sessions would be needed for a confirmatory estimate.
+
+| Window and classifier | Accuracy | Balanced accuracy | Macro-F1 |
+| --- | ---: | ---: | ---: |
+| Training majority | 20.62% | 20.00% | 6.84% |
+| Fixed · waveform logistic regression | 42.27% | 41.98% | 40.43% |
+| Fixed · motion Extra Trees | 52.58% | 52.35% | 52.28% |
+| Adaptive · waveform logistic regression | 45.36% | 45.30% | 45.02% |
+| Adaptive · motion Extra Trees | **70.10%** | **69.96%** | **70.04%** |
+
+The inner folds also selected the motion model in each adaptive run. See [fixed](results/benchmark.json) and [adaptive](results/adaptive.json) for all candidates and per-file counts.
+
+```bash
+python benchmark.py
+python benchmark.py --adaptive --output results/adaptive.json
+python plot_results.py
+python -m pip install pytest
+python -m pytest -q tests
+```
+
+## Replay the original CNN
+
+![The legacy CNN uses two channels of 450 samples and two convolution layers.](docs/model.svg)
 
 ```bash
 python -m pip install -r requirements-replay.txt
 python replay.py
 ```
 
-Open `outputs/replay.csv`. Each row contains a recording name, zero-based start sample, stimulus cue, predicted direction and five probabilities. The supplied `best_model.h5` accepts `(batch, 2, 450)`. The class order is forward, right, left, up and down.
+The bundled checkpoint accepts only 450 samples after the 10-sample offset. It covers **62 runs**, skipping 35 short runs. Its training data may overlap these recordings, so replay only checks that predictions can be produced. The [training script](07-buildModel.py) now requires separate validation and test files and writes a new checkpoint outside the bundled model.
 
-**Expected replay on the four bundled files** · 62 eligible windows and 35 short runs skipped. The recordings may overlap with checkpoint training data. This replay checks the full path from CSV to predictions and cannot establish generalization.
+## Experimental live client
 
-### How a window is selected
-
-1. Read the first two signal columns and the last column of integer cue IDs from each headerless CSV.
-2. Split each file at cue changes. Skip the first 10 samples of each run, take the next 450 and discard runs shorter than 460 samples. Equal adjacent cue IDs within a file form one run.
-3. Standardize each channel separately. A flat channel becomes zeros. Preserve the original file boundaries and final run.
+The [recorder](05-TrainingDataSaver.py) and [visual cues](Simulation.py) require Windows, pygame and a configured board. New captures go into `recordings/` to keep the benchmark fixed. The recorder now retains IIR state between samples. Recalibrate on fresh data when changing filters.
 
 ```bash
-python replay.py --data data/CHY_202112311552.csv --output outputs/one.csv
-python -m pip install pytest
-python -m pytest -q tests
+python -m pip install pyserial
+python 10-OnlinePredict.py --port COM12
 ```
 
-### Live experiment
+The client prints one prediction every 50 samples after an initial 450 samples. It defaults to the original signal scale before standardization. Use `--filter stateful` with a matching model. Pointer control requires PyAutoGUI and an explicit `--move-pointer` flag. Only the buffer and offline paths have been tested here. The live client uses the legacy CNN, independently of the cue-level benchmark.
 
-[Stimulus presentation](Simulation.py) and [recording](05-TrainingDataSaver.py) use Windows-specific dependencies and a configured serial port. [Online prediction](10-OnlinePredict.py) **moves the system pointer**. The replay command does not import or invoke these scripts. The replay requirements cover offline use only.
+## 中文说明
 
-## 离线回放
+四份眼电记录共提取 97 个动作段，每次留出整份文件做测试。固定窗口下，运动特征和 Extra Trees 分类器正确识别 51 段。根据动作长度自适应取窗后，正确识别 68 段，准确率为 **70.10%**。离线实验已知动作边界，不能把成绩外推到陌生用户或连续实时控制。
 
-无需连接 OpenBCI 设备。按上方命令安装依赖并运行 `python replay.py`，即可用仓库自带的模型处理四份眼电记录。输出文件包含提示方向、预测方向和五类概率。程序逐文件切分动作，跳过不足 460 个采样点的片段，避免混入下一个动作。离线回放不会移动鼠标。
+运行上方的 `decode.py` 即可体验跨文件预测。旧 CNN 的 `replay.py` 能处理 62 个长片段。两种离线流程都不连接设备，也不会移动鼠标。
 
-Related work by Huiyu Chen · [SleepZzNet](https://github.com/chenhuiyu/SleepZzNet) · [VitEmoNet](https://github.com/chenhuiyu/VitEmoNet)
+Related EEG projects · [SleepZzNet](https://github.com/chenhuiyu/SleepZzNet) · [VitEmoNet](https://github.com/chenhuiyu/VitEmoNet)
