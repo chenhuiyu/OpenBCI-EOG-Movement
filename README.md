@@ -1,5 +1,7 @@
 # OpenBCI eye movement recognition
 
+[![CI](https://github.com/chenhuiyu/OpenBCI-EOG-Movement/actions/workflows/test.yml/badge.svg)](https://github.com/chenhuiyu/OpenBCI-EOG-Movement/actions/workflows/test.yml) [![Last commit](https://img.shields.io/github/last-commit/chenhuiyu/OpenBCI-EOG-Movement)](https://github.com/chenhuiyu/OpenBCI-EOG-Movement/commits) [![Stars](https://img.shields.io/github/stars/chenhuiyu/OpenBCI-EOG-Movement?style=flat)](https://github.com/chenhuiyu/OpenBCI-EOG-Movement/stargazers)
+
 Decode five gaze directions from two electrooculography channels. This repository includes four recorded sessions, an offline benchmark and an experimental Cyton streaming client.
 
 [Granted patent · CN114970608B](https://patentimages.storage.googleapis.com/75/74/13/78f379a096ec06/CN114970608B.pdf) · [中文说明](#中文说明) · [Protocol](#what-the-score-measures) · [Fold results](results/adaptive.json) · [Live client](10-OnlinePredict.py)
