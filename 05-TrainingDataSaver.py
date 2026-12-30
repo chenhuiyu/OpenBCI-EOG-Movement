@@ -17,13 +17,13 @@ def mp_acquisition(state, output_csv, streaming, terminate):
     print(' * acquisition * Current state: %s.' % state.value)
     print(' * acquisition * Acquisition will start soon.')
 
+    frt = flt.FltRealTime(flt_type='4A')
     # Callback function for OpenBCI class to handle samples.
     def handle_sample(sample):
 
         smp = sample.channels_data
 
         # filter sample
-        frt = flt.FltRealTime(flt_type='4A')
         smp_flted = frt.filterIIR(smp)
 
         # Let the inreface know that the data is streaming.
@@ -54,7 +54,8 @@ def mp_acquisition(state, output_csv, streaming, terminate):
 if __name__ == '__main__':
     # 0. Define variables.
     subject_code = 'CHY'
-    DATA_PATH = './data'
+    DATA_PATH = './recordings'
+    os.makedirs(DATA_PATH, exist_ok=True)
 
     # code the time to name file or variable
     csv_filename = os.path.join(DATA_PATH, subject_code + '_' + datetime.datetime.now().strftime("%Y%m%d%H%M") + '.csv')

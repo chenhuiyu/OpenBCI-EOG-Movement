@@ -1,79 +1,73 @@
-import os
-import sys
-import matplotlib.pyplot as plt
+"""Stream gaze predictions. Pointer motion is opt-in and needs a calibrated model."""
+
+import argparse
+from collections import deque
+from pathlib import Path
+
 import numpy as np
-import tensorflow.keras as keras
-import pyautogui
 
-BASE_DIR = os.path.dirname(os.path.abspath("__file__"))
-
-sys.path.append(BASE_DIR)
-from cyton import OpenBCICyton
-import filter.filterlib as flt
 from getDataFromCSV import standardization
-
-import time
-
-DATA = []
-
-label = ["向前平视", "向右看", "向左看", "向上看", "向下看"]
-model = keras.models.load_model("best_model.h5")
+from replay import DIRECTIONS
 
 
-def moveMouse(flag):
-    # 不动
-    if flag == 0:
-        pass
-    # 右移
-    elif flag == 1:
-        currentMouseX, currentMouseY = pyautogui.position()
-        for i in range(30):
-            pyautogui.moveTo(currentMouseX + i, currentMouseY, duration=0)
-    # 左移
-    elif flag == 2:
-        currentMouseX, currentMouseY = pyautogui.position()
-        for i in range(30):
-            pyautogui.moveTo(currentMouseX - i, currentMouseY, duration=0)
-    # 上移
-    elif flag == 3:
-        currentMouseX, currentMouseY = pyautogui.position()
-        for i in range(30):
-            pyautogui.moveTo(currentMouseX, currentMouseY - i, duration=0)
-    # 下移
-    elif flag == 4:
-        currentMouseX, currentMouseY = pyautogui.position()
-        for i in range(30):
-            pyautogui.moveTo(currentMouseX, currentMouseY + i, duration=0)
+class SlidingPredictor:
+    def __init__(self, model, stride=50):
+        if stride < 1:
+            raise ValueError("Stride must be positive")
+        self.model = model
+        self.stride = stride
+        self.buffer = deque(maxlen=450)
+        self.count = 0
+
+    def update(self, channels):
+        self.buffer.append(np.asarray(channels[:2], dtype=float).copy())
+        self.count += 1
+        if self.count < 450 or (self.count - 450) % self.stride:
+            return None
+        x = standardization(np.asarray(self.buffer).T[None])
+        return np.asarray(self.model(x, training=False))[0]
 
 
-def receiveData(sample):
-    global DATA
-    global model
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--port", required=True)
+    cli.add_argument("--model", type=Path, default=Path("best_model.h5"))
+    cli.add_argument("--move-pointer", action="store_true")
+    cli.add_argument("--threshold", type=float, default=0.9)
+    cli.add_argument("--filter", choices=["legacy", "stateful"], default="legacy")
+    args = cli.parse_args()
+    if not 0 <= args.threshold <= 1:
+        cli.error("Threshold must be between 0 and 1")
+    from cyton import OpenBCICyton
+    from filter.filterlib import FltRealTime
+    from tensorflow import keras
 
-    smp = sample.channels_data
-    frt = flt.FltRealTime(flt_type='4A')
-    smp_flted = frt.filterIIR(smp)
+    if args.move_pointer:
+        import pyautogui
+    predictor = SlidingPredictor(keras.models.load_model(args.model, compile=False))
+    live_filter = FltRealTime(flt_type="4A")
 
-    DATA.append([smp_flted[0], smp_flted[1]])
+    def receive(sample):
+        # Historical capture reset both filters at every sample, equivalent to
+        # a positive constant scale. Per-window standardization removes it.
+        channels = sample.channels_data
+        if args.filter == "stateful":
+            channels = live_filter.filterIIR(channels)
+        probs = predictor.update(channels)
+        if probs is None:
+            return
+        label = int(np.argmax(probs))
+        print(DIRECTIONS[label], f"{probs[label]:.3f}")
+        if args.move_pointer and label and probs[label] >= args.threshold:
+            dx, dy = [(0, 0), (30, 0), (-30, 0), (0, -30), (0, 30)][label]
+            pyautogui.moveRel(dx, dy)
 
-    # 每50个数据预测一次(0.2秒)
-    start = time.time()
-    if len(DATA) == 500:
-        del DATA[:50]
-        online_data = np.array(DATA).transpose()
-        online_data = online_data[np.newaxis, :, :]
-        online_data = standardization(online_data)
-        prediction = model.predict(online_data).argmax()
-        print("概率：", model.predict(online_data).max(), label[prediction])
-        moveMouse(prediction)
-        print("用时：", time.time() - start, "秒")
-        DATA = []
+    board = OpenBCICyton(port=args.port, baud=115200)
+    try:
+        board.start_stream(receive)
+    finally:
+        board.disconnect()
 
 
-if __name__ == '__main__':
-    port = 'COM12'
-    baud = 115200
-    board = OpenBCICyton(port=port, baud=baud)
-    print('starting streaming...')
-    board.start_stream(receiveData)
-    board.disconnect()
+if __name__ == "__main__":
+    main()
