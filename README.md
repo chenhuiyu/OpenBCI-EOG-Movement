@@ -2,11 +2,26 @@
 
 Decode five gaze directions from two electrooculography channels. This repository includes four recorded sessions, an offline benchmark and an experimental Cyton streaming client.
 
-[中文说明](#中文说明) · [Protocol](#what-the-score-measures) · [Fold results](results/adaptive.json) · [Live client](10-OnlinePredict.py)
+[Granted patent · CN114970608B](https://patentimages.storage.googleapis.com/75/74/13/78f379a096ec06/CN114970608B.pdf) · [中文说明](#中文说明) · [Protocol](#what-the-score-measures) · [Fold results](results/adaptive.json) · [Live client](10-OnlinePredict.py)
 
 ![Holding out each recording in turn, adaptive motion features classify 68 of 97 cue runs correctly.](docs/benchmark.svg)
 
 **68 of 97 cue runs correct** using an Extra Trees classifier on motion features. The same classifier with a fixed 240-sample window gets 51 right. Every scored run belongs to a file excluded from fitting. These are exploratory, cue-aligned results across **four recordings**. They do not establish performance on a new person or a continuous stream.
+
+## Related patent
+
+**基于眼电信号的人机交互方法及系统**  
+*Human–computer interaction using electrooculography*
+
+Zhigang Yin (尹志刚) and Huiyu Chen (陈惠宇) · Institute of Automation, Chinese Academy of Sciences
+
+The invention combines EOG signals from multiple directions to classify gaze and translate it into input-device movement. The offline results above evaluate the repository’s current decoder separately.
+
+| Milestone | Date | Document |
+| --- | --- | --- |
+| Filed | 2022-05-06 | 202210489333.X |
+| Published | 2022-08-30 | [CN114970608A · original application PDF](docs/CN114970608A.pdf) · [Source](https://patentimages.storage.googleapis.com/7f/4e/72/a05e443c7759ec/CN114970608A.pdf) |
+| Granted | 2023-06-02 | [CN114970608B · grant PDF](https://patentimages.storage.googleapis.com/75/74/13/78f379a096ec06/CN114970608B.pdf) · [Claims and drawings](https://patents.google.com/patent/CN114970608B/zh) |
 
 ## Try a held-out file
 
@@ -67,6 +82,8 @@ python 10-OnlinePredict.py --port COM12
 The client prints one prediction every 50 samples after an initial 450 samples. It defaults to the original signal scale before standardization. Use `--filter stateful` with a matching model. Pointer control requires PyAutoGUI and an explicit `--move-pointer` flag. Only the buffer and offline paths have been tested here. The live client uses the legacy CNN, independently of the cue-level benchmark.
 
 ## 中文说明
+
+**相关发明专利** · 尹志刚、陈惠宇《基于眼电信号的人机交互方法及系统》，授权公告所列专利权人为中国科学院自动化研究所。[申请公布原文](docs/CN114970608A.pdf) · [授权公告原文](https://patentimages.storage.googleapis.com/75/74/13/78f379a096ec06/CN114970608B.pdf)
 
 四份眼电记录共提取 97 个动作段，每次留出整份文件做测试。固定窗口下，运动特征和 Extra Trees 分类器正确识别 51 段。根据动作长度自适应取窗后，正确识别 68 段，准确率为 **70.10%**。离线实验已知动作边界，不能把成绩外推到陌生用户或连续实时控制。
 
