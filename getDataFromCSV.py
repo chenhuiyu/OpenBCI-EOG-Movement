@@ -1,10 +1,11 @@
 import csv
+from pathlib import Path
+
 import numpy as np
-import os
 
 
 def csv_process(data, filepath):
-    with open(filepath, mode='r', encoding='utf-8', newline='') as f:
+    with open(filepath, mode="r", encoding="utf-8", newline="") as f:
         # 此处读取到的数据是将每行数据当做列表返回的
         reader = csv.reader(f)
         for row in reader:
@@ -13,41 +14,40 @@ def csv_process(data, filepath):
 
 
 def standardization(data):
-    mu = np.mean(data, axis=-1)
-    mu = mu[:, :, np.newaxis]
-    sigma = np.std(data, axis=-1)
-    sigma = sigma[:, :, np.newaxis]
-    return (data - mu) / sigma
+    """Normalize each channel independently and keep flat channels finite."""
+    x = np.asarray(data, dtype=np.float64)
+    scale = x.std(axis=-1, keepdims=True)
+    return (x - x.mean(axis=-1, keepdims=True)) / np.where(scale > 0, scale, 1)
 
 
-def process_data():
-    raw_data = []
-    data_path = 'data'
-    for csv_file in os.listdir(data_path):
-        raw_data = csv_process(raw_data, os.path.join(data_path, csv_file))
-    raw_data = np.array(raw_data)
+def recording_windows(path):
+    """Return one complete 450-sample window per eligible constant-label run."""
+    raw = np.asarray(csv_process([], path), dtype=np.float64)
+    if (
+        not raw.size
+        or not np.isfinite(raw).all()
+        or not np.isin(raw[:, -1], range(5)).all()
+    ):
+        raise ValueError(f"{path}: expected finite samples and direction IDs 0..4")
+    cuts = np.r_[0, np.flatnonzero(np.diff(raw[:, -1])) + 1, len(raw)]
+    starts = cuts[:-1][np.diff(cuts) >= 460] + 10
+    indices = starts[:, None] + np.arange(450)
+    windows = raw[indices, :2].transpose(0, 2, 1)
+    return (
+        standardization(windows),
+        raw[starts, -1].astype(int),
+        starts,
+        len(cuts) - 1 - len(starts),
+    )
 
-    start = 0
-    end = 0
-    data = []
-    label = []
-    for i in range(1, len(raw_data)):
-        end += 1
-        if raw_data[i][-1] != raw_data[i - 1][-1]:
-            data.append(raw_data[start + 10:start + 460, :-1].transpose())
-            label.append(raw_data[start:end, -1])
-            start = i
-            end = i
 
-    # 处理标签
-    for i in range(len(label)):
-        assert (np.all(label[i] == label[i][0]))
-        label[i] = label[i][0]
-
-    # 归一化
-    data = standardization(data)
-    label = np.array(label)
-    return data, label
+def process_data(data_path="data"):
+    records = [recording_windows(p) for p in sorted(Path(data_path).glob("*.csv"))]
+    if not any(len(record[0]) for record in records):
+        raise ValueError(f"{data_path}: no complete labeled windows")
+    return np.concatenate([r[0] for r in records]), np.concatenate(
+        [r[1] for r in records]
+    )
 
 
 def split_train_test():
