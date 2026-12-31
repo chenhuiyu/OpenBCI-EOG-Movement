@@ -10,6 +10,16 @@ Decode five gaze directions from two electrooculography channels. This repositor
 
 **68 of 97 cue runs correct** using an Extra Trees classifier on motion features. The same classifier with a fixed 240-sample window gets 51 right. Every scored run belongs to a file excluded from fitting. These are exploratory, cue-aligned results across **four recordings**. They do not establish performance on a new person or a continuous stream.
 
+## What changed when the window changed?
+
+Read one row of the [fold report](results/adaptive.json) as a held-out recording. The unit counted in the headline is a **cue run**. A long run still gets one vote.
+
+| Decision | Evidence to inspect |
+| --- | --- |
+| Does the window matter? | Compare 51/97 with 68/97 using the same classifier. The aggregate gain is 17 correct runs. |
+| Is the effect consistent? | Compare recordings individually. A pooled count can hide a weak session. |
+| Would this work without cues? | The benchmark already knows where cues occur. Continuous detection also needs a way to find event boundaries. |
+
 ## Related patent
 
 **基于眼电信号的人机交互方法及系统**  
