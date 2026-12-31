@@ -107,3 +107,7 @@ The client prints one prediction every 50 samples after an initial 450 samples. 
 运行上方的 `decode.py` 即可体验跨文件预测。旧 CNN 的 `replay.py` 能处理 62 个长片段。两种离线流程都不连接设备，也不会移动鼠标。
 
 Related EEG projects · [SleepZzNet](https://github.com/chenhuiyu/SleepZzNet) · [VitEmoNet](https://github.com/chenhuiyu/VitEmoNet)
+
+---
+
+[Project map · 项目地图](https://github.com/chenhuiyu/chenhuiyu.github.io#项目地图--project-map) · [Sleep staging](https://github.com/chenhuiyu/SleepZzNet) · [EEG emotion recognition](https://github.com/chenhuiyu/VitEmoNet)
